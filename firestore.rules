@@ -1,0 +1,152 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'provider', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'provider', 'photoURL', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && data.provider in ['password', 'facebook.com', 'google.com', 'other']
+        && (!('email' in data) || (data.email is string && data.email.size() <= 160))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserOrder(data) {
+      return data.keys().hasAll([
+          'orderId',
+          'ownerUid',
+          'createdAtText',
+          'items',
+          'paymentMethodId',
+          'paymentMethodName',
+          'subtotal',
+          'discount',
+          'total',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderId',
+          'ownerUid',
+          'createdAtText',
+          'items',
+          'paymentMethodId',
+          'paymentMethodName',
+          'subtotal',
+          'discount',
+          'total',
+          'promoCodeApplied',
+          'status',
+          'voucherPin',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.orderId)
+        && data.orderId.size() >= 3
+        && data.orderId.size() <= 40
+        && isValidId(data.ownerUid)
+        && data.ownerUid == request.auth.uid
+        && data.createdAtText is string
+        && data.createdAtText.size() >= 1
+        && data.createdAtText.size() <= 64
+        && data.items is list
+        && data.items.size() >= 1
+        && data.items.size() <= 20
+        && data.items[0] is map
+        && data.paymentMethodId in ['promptpay', 'truemoney']
+        && data.paymentMethodName is string
+        && data.paymentMethodName.size() >= 1
+        && data.paymentMethodName.size() <= 60
+        && (data.subtotal is int || data.subtotal is float)
+        && data.subtotal >= 0
+        && data.subtotal <= 1000000
+        && (data.discount is int || data.discount is float)
+        && data.discount >= 0
+        && data.discount <= 1000000
+        && (data.total is int || data.total is float)
+        && data.total >= 0
+        && data.total <= 1000000
+        && (!('promoCodeApplied' in data) || (data.promoCodeApplied is string && data.promoCodeApplied.size() <= 32))
+        && data.status in ['processing', 'delivered']
+        && (!('voucherPin' in data) || (data.voucherPin is string && data.voucherPin.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'provider', 'photoURL', 'updatedAt']);
+      allow delete: if false;
+
+      match /orders/{orderId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(orderId);
+        allow list: if isOwner(userId) && resource.data.ownerUid == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(orderId)
+          && incoming().orderId == orderId
+          && isValidUserOrder(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(orderId)
+          && isValidUserOrder(incoming())
+          && existing().status != 'delivered'
+          && incoming().status == 'delivered'
+          && incoming().orderId == existing().orderId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'voucherPin', 'updatedAt'])
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+        allow delete: if false;
+      }
+    }
+  }
+}

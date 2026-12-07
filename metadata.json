@@ -1,0 +1,8 @@
+{
+  "name": "Remix Remix PLAYCRED — ร้านเติมเกมออนไลน์ 24 ชม.",
+  "description": "บริการเติมเกมออนไลน์อัตโนมัติ ราคาคุ้มค่า ปลอดภัย เข้าเกมทันทีผ่าน UID รองรับ PromptPay และ TrueMoney Wallet",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
