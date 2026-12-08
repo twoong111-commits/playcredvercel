@@ -32,6 +32,8 @@ export function GameVisual({ game, className = '' }: GameVisualProps) {
         <img
           src={game.imagePath}
           alt={`${game.name} — ${game.currencyName}`}
+          loading="lazy"
+          decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setImgError(true)}
           className="max-h-full max-w-full w-auto h-full object-contain rounded-2xl shadow-lg"
@@ -48,6 +50,8 @@ export function GameVisual({ game, className = '' }: GameVisualProps) {
         <img
           src={game.imagePath}
           alt={`${game.name} — ${game.currencyName}`}
+          loading="lazy"
+          decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setImgError(true)}
           className="w-full h-full object-contain"
@@ -60,6 +64,8 @@ export function GameVisual({ game, className = '' }: GameVisualProps) {
     <img
       src={game.imagePath}
       alt={`${game.name} — ${game.currencyName}`}
+      loading="lazy"
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setImgError(true)}
       className={`w-full h-full object-cover ${className}`}

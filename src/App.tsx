@@ -33,6 +33,37 @@ import { CartDrawer } from './components/CartDrawer';
 import { PaymentModal } from './components/PaymentModal';
 import { OrderTrackerSection } from './components/OrderTrackerSection';
 import { AuthModal } from './components/AuthModal';
+import { applySeoMetadata } from './lib/seo';
+
+const FAQ_ITEMS = [
+  {
+    question: 'เติมเกมกับ PLAYCRED ต้องใช้รหัสผ่านเกมหรือไม่?',
+    answer:
+      'ไม่ต้องใช้รหัสผ่านเกม ใช้เพียง UID, Open ID, Riot ID หรือ Username ตามแต่ละเกมเท่านั้น จึงปลอดภัย 100%',
+  },
+  {
+    question: 'ใช้เวลานานแค่ไหนกว่าเครดิตจะเข้าเกม?',
+    answer:
+      'เกมระบบอัตโนมัติอย่าง Free Fire, RoV, Roblox, VALORANT และ Genshin Impact เครดิตเข้าทันทีภายใน 30 วินาที ส่วน PUBG Mobile จัดส่งภายใน 30–90 นาที',
+  },
+  {
+    question: 'รองรับการชำระเงินช่องทางใดบ้าง และมีค่าธรรมเนียมไหม?',
+    answer:
+      'รองรับทั้ง PromptPay QR (ทุกธนาคาร) และ TrueMoney Wallet โดยไม่มีค่าธรรมเนียมเพิ่มเติม',
+  },
+  {
+    question: 'สามารถตรวจสอบสถานะคำสั่งซื้อได้ที่ไหน?',
+    answer:
+      'สามารถกรอกเลขที่ออเดอร์ (เช่น PC-20261207-4812) หรือ UID ในส่วนตรวจสอบสถานะคำสั่งซื้อด้านล่างของหน้าเว็บได้ทันทีตลอด 24 ชั่วโมง',
+  },
+];
+
+function getGameFromPath(pathname: string): GameItem | null {
+  const match = pathname.match(/^\/games\/([^/]+)\/?$/);
+  if (!match) return null;
+  const slug = decodeURIComponent(match[1]);
+  return GAMES_CATALOG.find((game) => game.slug === slug || game.id === slug) ?? null;
+}
 
 const STORAGE_ORDERS_KEY = 'playcred_orders_v1';
 const STORAGE_CART_KEY = 'playcred_cart_v1';
@@ -44,7 +75,9 @@ const CATEGORY_TABS: { id: GameCategory; label: string }[] = [
 ];
 
 export default function App() {
-  const [selectedGame, setSelectedGame] = useState<GameItem | null>(null);
+  const [selectedGame, setSelectedGame] = useState<GameItem | null>(() =>
+    typeof window !== 'undefined' ? getGameFromPath(window.location.pathname) : null
+  );
   const [categoryFilter, setCategoryFilter] = useState<GameCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [heroImgError, setHeroImgError] = useState(false);
@@ -128,9 +161,28 @@ export default function App() {
     return matchesCategory && matchesQuery;
   });
 
+  useEffect(() => {
+    const handlePopState = () => {
+      setSelectedGame(getGameFromPath(window.location.pathname));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    applySeoMetadata(selectedGame);
+  }, [selectedGame]);
+
+  const navigateHome = () => {
+    setSelectedGame(null);
+    if (window.location.pathname !== '/') {
+      window.history.pushState({}, '', '/');
+    }
+  };
+
   const scrollToSection = (sectionId: string) => {
     if (selectedGame) {
-      setSelectedGame(null);
+      navigateHome();
       window.setTimeout(() => {
         document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
       }, 60);
@@ -141,6 +193,10 @@ export default function App() {
 
   const handleSelectGame = (game: GameItem) => {
     setSelectedGame(game);
+    const targetPath = `/games/${game.slug}`;
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -356,7 +412,7 @@ export default function App() {
         onOpenCart={() => setIsCartOpen(true)}
         onNavigateSection={scrollToSection}
         onBackHome={() => {
-          setSelectedGame(null);
+          navigateHome();
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
       />
@@ -365,7 +421,10 @@ export default function App() {
         {selectedGame ? (
           <GameTopUpView
             game={selectedGame}
-            onBack={() => setSelectedGame(null)}
+            onBack={() => {
+              navigateHome();
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             onAddToCart={handleAddToCart}
             onInstantCheckout={handleInstantCheckout}
           />
@@ -411,6 +470,8 @@ export default function App() {
                       <img
                         src={HERO_IMAGE_PATH}
                         alt="คริสตัลเติมเกมดิจิทัลและจอยเกมบนโต๊ะสเลตสีเข้ม"
+                        fetchPriority="high"
+                        decoding="async"
                         referrerPolicy="no-referrer"
                         onError={() => setHeroImgError(true)}
                         className="w-full h-full object-cover"
@@ -541,10 +602,14 @@ export default function App() {
                   {filteredGames.map((game) => {
                     const lowestPrice = Math.min(...game.packages.map((p) => p.price));
                     return (
-                      <button
+                      <a
                         key={game.id}
-                        type="button"
-                        onClick={() => handleSelectGame(game)}
+                        href={`/games/${game.slug}`}
+                        onClick={(e) => {
+                          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                          e.preventDefault();
+                          handleSelectGame(game);
+                        }}
                         className="group text-left bg-[#161920] border border-white/10 hover:border-blue-500/60 rounded-xl overflow-hidden transition-transform duration-150 hover:-translate-y-0.5 flex flex-col cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                       >
                         <div className="aspect-[4/3] w-full bg-[#11141A] overflow-hidden">
@@ -580,7 +645,7 @@ export default function App() {
                             </span>
                           </div>
                         </div>
-                      </button>
+                      </a>
                     );
                   })}
                 </div>
@@ -702,6 +767,33 @@ export default function App() {
               orders={orders}
               onOpenOrder={(order) => setActiveOrderModal(order)}
             />
+
+            {/* Section 5: Frequently Asked Questions */}
+            <section id="faq" className="max-w-[1200px] mx-auto px-6 py-12 border-t border-white/10">
+              <div className="mb-6">
+                <h2 className="font-display text-2xl font-bold text-white tracking-tight">
+                  คำถามที่พบบ่อย (FAQ)
+                </h2>
+                <p className="text-sm text-slate-400 mt-1">
+                  ข้อมูลสำคัญเกี่ยวกับระบบเติมเกมอัตโนมัติผ่าน UID และช่องทางชำระเงิน
+                </p>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {FAQ_ITEMS.map((item) => (
+                  <div
+                    key={item.question}
+                    className="bg-[#161920] border border-white/10 rounded-xl p-5"
+                  >
+                    <h3 className="text-sm font-semibold text-white">
+                      {item.question}
+                    </h3>
+                    <p className="text-xs text-slate-400 leading-relaxed mt-2">
+                      {item.answer}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </section>
           </>
         )}
       </main>

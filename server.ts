@@ -322,6 +322,162 @@ async function sendTelegramNotification(
   }
 }
 
+interface SeoGameEntry {
+  slug: string;
+  name: string;
+  currencyName: string;
+  description: string;
+  imagePath: string;
+}
+
+const SEO_GAMES: SeoGameEntry[] = [
+  {
+    slug: 'free-fire',
+    name: 'Free Fire',
+    currencyName: 'เพชร (Diamonds)',
+    description:
+      'เติมเพชร Free Fire เซิร์ฟเวอร์ไทยด้วย Player ID ไม่ต้องใช้รหัสผ่าน เพชรเข้าเกมทันทีภายใน 30 วินาที',
+    imagePath: '/assets/aistudio/__________2026-12-07_210026_1656f4b2.png',
+  },
+  {
+    slug: 'rov',
+    name: 'RoV (Arena of Valor)',
+    currencyName: 'คูปอง (Coupons)',
+    description:
+      'เติมคูปอง RoV เซิร์ฟเวอร์ไทยด้วย Open ID ตัวเลข 14–16 หลัก ไม่ต้องใช้รหัสผ่าน คูปองเข้าบัญชีภายใน 30 วินาที',
+    imagePath: '/assets/aistudio/__________2026-12-07_210421_31334d8e.png',
+  },
+  {
+    slug: 'roblox',
+    name: 'Roblox',
+    currencyName: 'Robux',
+    description:
+      'เติม Robux เข้าบัญชี Roblox สำหรับไอดีอายุ 5–15 ปีขึ้นไป ต้องเปิด 2-Step Verification และยืนยันอีเมลก่อนสั่งซื้อ',
+    imagePath: '/assets/aistudio/__________2026-12-07_205022_34fa570d.png',
+  },
+  {
+    slug: 'valorant',
+    name: 'VALORANT (TH)',
+    currencyName: 'Valorant Points (VP)',
+    description:
+      'เติม Valorant Points (VP) เฉพาะไอดีเซิร์ฟเวอร์ไทย (TH) โปรดคัดลอก Riot ID แบบตัวพิมพ์เล็ก-ใหญ่ให้ตรงทุกตัวอักษร',
+    imagePath: '/assets/aistudio/image_51885827.png',
+  },
+  {
+    slug: 'genshin-impact',
+    name: 'Genshin Impact',
+    currencyName: 'Genesis Crystals & Chronal Nexus',
+    description:
+      'เติม Genesis Crystals, Chronal Nexus และพรแห่งดวงจันทร์ ผ่าน UID พร้อมรองรับโบนัสคูณสองรอบแรกตามสิทธิ์ในเกม',
+    imagePath: '/assets/aistudio/5d2ba4371115d26de4c574b28311aed8_3908500551050520494_8926d600.jpeg',
+  },
+  {
+    slug: 'pubg-mobile',
+    name: 'PUBG Mobile',
+    currencyName: 'Unknown Cash (UC)',
+    description:
+      'เติม UC, Prime และ Prime Plus เกม PUBG Mobile รองรับไอดีเซิร์ฟเวอร์ TH และ Global (ยกเว้น ญี่ปุ่น, เวียดนาม, เกาหลี)',
+    imagePath: '/assets/aistudio/2dd45753f54e348d37f021dbaaed5cc9c775a15efed5ac0ae1d965daba21cf2b_800_3529b30f.webp',
+  },
+];
+
+const PRODUCTION_ORIGIN = 'https://playcredvercel-six.vercel.app';
+
+function resolveSiteOrigin(req: Request): string {
+  const configured = process.env.APP_URL?.trim();
+  if (configured && /^https?:\/\//i.test(configured) && !configured.includes('MY_APP_URL')) {
+    return configured.replace(/\/+$/, '');
+  }
+  const host = req.get('x-forwarded-host')?.split(',')[0]?.trim() || req.get('host') || '';
+  if (host.includes('playcredvercel-six.vercel.app')) {
+    return PRODUCTION_ORIGIN;
+  }
+  return PRODUCTION_ORIGIN;
+}
+
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function injectSeoIntoHtml(html: string, req: Request, origin: string): string {
+  const pathname = req.path === '/' ? '/' : req.path.replace(/\/+$/, '');
+  const canonicalUrl = `${origin}${pathname}`;
+  const gameMatch = pathname.match(/^\/games\/([^/]+)$/);
+  const matchedGame = gameMatch
+    ? SEO_GAMES.find((g) => g.slug === decodeURIComponent(gameMatch[1]))
+    : undefined;
+
+  const title = matchedGame
+    ? `เติม ${matchedGame.name} (${matchedGame.currencyName}) | PLAYCRED`
+    : 'PLAYCRED | ร้านเติมเกมออนไลน์ 24 ชม.';
+  const description = matchedGame
+    ? matchedGame.description
+    : 'PLAYCRED ร้านเติมเกมออนไลน์อัตโนมัติ 24 ชม. เติมเพชร Free Fire, คูปอง RoV, Robux Roblox, VP VALORANT, Genshin และ PUBG ผ่าน UID เข้าทันที รองรับ PromptPay';
+  const imageUrl = `${origin}${
+    matchedGame ? matchedGame.imagePath : '/src/assets/images/hero_gaming_setup_1796645147175.jpg'
+  }`;
+
+  const safeTitle = escapeHtmlAttr(title);
+  const safeDesc = escapeHtmlAttr(description);
+  const safeCanonical = escapeHtmlAttr(canonicalUrl);
+  const safeImage = escapeHtmlAttr(imageUrl);
+
+  let updated = html
+    .replace(/<title>[\s\S]*?<\/title>/, `<title>${safeTitle}</title>`)
+    .replace(
+      /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="description" content="${safeDesc}" />`
+    )
+    .replace(
+      /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:title" content="${safeTitle}" />`
+    )
+    .replace(
+      /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:description" content="${safeDesc}" />`
+    )
+    .replace(
+      /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:image" content="${safeImage}" />`
+    )
+    .replace(
+      /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="twitter:title" content="${safeTitle}" />`
+    )
+    .replace(
+      /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="twitter:description" content="${safeDesc}" />`
+    )
+    .replace(
+      /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="twitter:image" content="${safeImage}" />`
+    );
+
+  if (/<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i.test(updated)) {
+    updated = updated.replace(
+      /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
+      `<link rel="canonical" href="${safeCanonical}" />`
+    );
+  } else {
+    updated = updated.replace('</head>', `    <link rel="canonical" href="${safeCanonical}" />\n  </head>`);
+  }
+
+  if (/<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i.test(updated)) {
+    updated = updated.replace(
+      /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:url" content="${safeCanonical}" />`
+    );
+  } else {
+    updated = updated.replace('</head>', `    <meta property="og:url" content="${safeCanonical}" />\n  </head>`);
+  }
+
+  return updated;
+}
+
 async function startServer(): Promise<void> {
   const app = express();
   app.disable('x-powered-by');
@@ -329,6 +485,43 @@ async function startServer(): Promise<void> {
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ ok: true });
+  });
+
+  app.get('/robots.txt', (req: Request, res: Response) => {
+    const origin = resolveSiteOrigin(req);
+    const body = [
+      'User-agent: *',
+      'Allow: /',
+      'Disallow: /api/',
+      '',
+      `Sitemap: ${origin}/sitemap.xml`,
+    ].join('\n');
+    res.type('text/plain').send(body);
+  });
+
+  app.get('/sitemap.xml', (req: Request, res: Response) => {
+    const origin = resolveSiteOrigin(req);
+    const today = new Date().toISOString().split('T')[0];
+    const urls = [
+      { loc: `${origin}/`, priority: '1.0', changefreq: 'daily' },
+      ...SEO_GAMES.map((game) => ({
+        loc: `${origin}/games/${game.slug}`,
+        priority: '0.9',
+        changefreq: 'daily',
+      })),
+    ];
+
+    const xml = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      ...urls.map(
+        (entry) =>
+          `  <url>\n    <loc>${escapeHtmlAttr(entry.loc)}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>${entry.changefreq}</changefreq>\n    <priority>${entry.priority}</priority>\n  </url>`
+      ),
+      '</urlset>',
+    ].join('\n');
+
+    res.type('application/xml').send(xml);
   });
 
   app.post('/api/orders/notify', async (req: Request, res: Response) => {
@@ -378,7 +571,9 @@ async function startServer(): Promise<void> {
         return;
       }
       if (fs.existsSync(indexHtmlPath)) {
-        res.sendFile(indexHtmlPath);
+        const rawHtml = fs.readFileSync(indexHtmlPath, 'utf-8');
+        const origin = resolveSiteOrigin(req);
+        res.type('text/html').send(injectSeoIntoHtml(rawHtml, req, origin));
         return;
       }
       res.status(404).send('Not Found');
